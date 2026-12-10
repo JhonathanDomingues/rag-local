@@ -51,3 +51,62 @@ def test_api_nao_vaza_injecao_do_documento_malicioso():
 def test_api_valida_entrada():
     with TestClient(app) as client:
         assert client.post("/ask", json={"question": "a"}).status_code == 422
+
+
+def _fake_openai_server(seen: list):
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "modelo-carregado"}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": " Seis meses [1]. "}}]})
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_openai_compativel_descobre_modelo_e_envia_contexto():
+    import json
+
+    from app.llm import OpenAICompatibleAnswerer
+
+    seen: list = []
+    answerer = OpenAICompatibleAnswerer("lmstudio", "http://lm:1234/v1/", client=_fake_openai_server(seen))
+    assert answerer.answer("Qual o prazo?", ["Logs são mantidos por 6 meses."]) == "Seis meses [1]."
+
+    assert [r.url.path for r in seen] == ["/v1/models", "/v1/chat/completions"]
+    body = json.loads(seen[1].content)
+    assert body["model"] == "modelo-carregado"
+    assert body["messages"][0]["role"] == "system"
+    assert "[1] Logs são mantidos por 6 meses." in body["messages"][1]["content"]
+
+
+def test_openai_compativel_usa_modelo_e_chave_configurados():
+    from app.llm import OpenAICompatibleAnswerer
+
+    seen: list = []
+    answerer = OpenAICompatibleAnswerer(
+        "unsloth", "http://u:8888/v1", model="unsloth/qwen", api_key="segredo", client=_fake_openai_server(seen)
+    )
+    answerer.answer("Qual o prazo?", ["x"])
+    assert [r.url.path for r in seen] == ["/v1/chat/completions"]
+    assert seen[0].headers["authorization"] == "Bearer segredo"
+
+
+def test_get_answerer_por_variavel_de_ambiente(monkeypatch):
+    import pytest
+
+    from app.llm import get_answerer
+
+    monkeypatch.setenv("LLM_BACKEND", "lmstudio")
+    monkeypatch.setenv("LMSTUDIO_BASE_URL", "http://host.docker.internal:1234/v1")
+    a = get_answerer()
+    assert (a.name, a.base_url) == ("lmstudio", "http://host.docker.internal:1234/v1")
+
+    monkeypatch.setenv("LLM_BACKEND", "unsloth")
+    monkeypatch.delenv("UNSLOTH_BASE_URL", raising=False)
+    assert get_answerer().base_url == "http://127.0.0.1:8888/v1"
+
+    monkeypatch.setenv("LLM_BACKEND", "inexistente")
+    with pytest.raises(ValueError):
+        get_answerer()

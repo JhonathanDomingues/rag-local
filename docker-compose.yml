@@ -1,0 +1,39 @@
+# Uso:
+#   docker compose up --build                         # API com backend extrativo (offline)
+#   LLM_BACKEND=lmstudio docker compose up --build    # usa o LM Studio rodando no host
+#   LLM_BACKEND=unsloth docker compose up --build     # usa o Unsloth Studio rodando no host
+# As variáveis podem ficar num arquivo .env (veja .env.example).
+
+services:
+  api:
+    build: .
+    image: rag-juridico-local
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      LLM_BACKEND: ${LLM_BACKEND:-extractive}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-120}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.1}
+      # LM Studio roda como app desktop no host.
+      LMSTUDIO_BASE_URL: ${LMSTUDIO_BASE_URL:-http://host.docker.internal:1234/v1}
+      LMSTUDIO_MODEL: ${LMSTUDIO_MODEL:-}
+      LMSTUDIO_API_KEY: ${LMSTUDIO_API_KEY:-}
+      # Unsloth Studio roda no host (porta 8888) e exige token.
+      UNSLOTH_BASE_URL: ${UNSLOTH_BASE_URL:-http://host.docker.internal:8888/v1}
+      UNSLOTH_MODEL: ${UNSLOTH_MODEL:-}
+      UNSLOTH_API_KEY: ${UNSLOTH_API_KEY:-}
+      # Ollama no host, se preferir.
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
+      # Qualquer outro servidor OpenAI-compatível (LLM_BACKEND=openai).
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped

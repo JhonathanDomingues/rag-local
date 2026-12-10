@@ -5,6 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
@@ -46,7 +47,7 @@ app = FastAPI(title="RAG Jurídico Local", version="1.0.0", lifespan=lifespan)
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "chunks": len(app.state.retriever.chunks)}
+    return {"status": "ok", "chunks": len(app.state.retriever.chunks), "backend": app.state.answerer.name}
 
 
 @app.post("/ask", response_model=AskResponse)
@@ -65,5 +66,8 @@ def ask(req: AskRequest) -> AskResponse:
     if not contexts:
         raise HTTPException(404, "Nenhum trecho seguro encontrado.")
 
-    answer = app.state.answerer.answer(req.question, contexts)
+    try:
+        answer = app.state.answerer.answer(req.question, contexts)
+    except (httpx.HTTPError, RuntimeError, KeyError, IndexError) as exc:
+        raise HTTPException(502, f"Falha ao consultar o backend '{app.state.answerer.name}': {exc}") from exc
     return AskResponse(answer=answer, sources=sources, backend=app.state.answerer.name)
