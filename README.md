@@ -1,4 +1,4 @@
-# RAG Jurídico Local
+# RAG Local
 
 API de perguntas e respostas sobre documentos, com **citação de fontes** e **defesa contra prompt injection indireta**. Roda 100% offline por padrão; pode usar um LLM local via [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) ou [Unsloth Studio](https://unsloth.ai) (APIs compatíveis com OpenAI) com uma variável de ambiente.
 
