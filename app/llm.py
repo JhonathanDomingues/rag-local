@@ -94,14 +94,16 @@ class OpenAICompatibleAnswerer:
             self.client.headers.update(headers)
 
     def _resolve_model(self) -> str:
-        """Sem modelo configurado, usa o primeiro que o servidor anunciar em /models."""
+        """Sem modelo configurado, usa o primeiro carregado (ou o primeiro) de /models."""
         if not self.model:
             resp = self.client.get(f"{self.base_url}/models")
             resp.raise_for_status()
             models = resp.json().get("data", [])
             if not models:
                 raise RuntimeError(f"Nenhum modelo carregado em {self.base_url}.")
-            self.model = models[0]["id"]
+            # Unsloth Studio lista também modelos baixados mas não carregados.
+            loaded = [m for m in models if m.get("loaded") or m.get("status", {}).get("value") == "loaded"]
+            self.model = (loaded or models)[0]["id"]
         return self.model
 
     def answer(self, question: str, contexts: list[str]) -> str:

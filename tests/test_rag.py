@@ -59,7 +59,7 @@ def _fake_openai_server(seen: list):
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         if request.url.path.endswith("/models"):
-            return httpx.Response(200, json={"data": [{"id": "modelo-carregado"}]})
+            return httpx.Response(200, json={"data": [{"id": "outro", "loaded": False}, {"id": "modelo-carregado", "loaded": True}]})
         return httpx.Response(200, json={"choices": [{"message": {"content": " Seis meses [1]. "}}]})
 
     return httpx.Client(transport=httpx.MockTransport(handler))

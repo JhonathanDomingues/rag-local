@@ -80,8 +80,7 @@ LLM_BACKEND=lmstudio docker compose up --build                     # LM Studio n
 LLM_BACKEND=unsloth docker compose up --build                      # Unsloth Studio no host (token em UNSLOTH_API_KEY no .env)
 ```
 
-- **LM Studio** roda no host; o container o acessa por `host.docker.internal`. No LM Studio, habilite *Serve on Local Network* para que o servidor aceite conexões vindas do Docker.
-- **Unsloth Studio** também roda no host, acessado por `host.docker.internal:8888`. Ele precisa escutar em `0.0.0.0` (e não só em `127.0.0.1`) para o container alcançá-lo; coloque o token em `UNSLOTH_API_KEY` no `.env`.
+O serviço usa `network_mode: host`, então o container alcança LM Studio, Unsloth Studio e Ollama em `127.0.0.1` mesmo que eles escutem só localmente, e a API fica em `localhost:8000` (ou `API_PORT`). Coloque os tokens no `.env` (ex.: `UNSLOTH_API_KEY`). Isso funciona no Linux; no Docker Desktop (Mac/Windows), troque `network_mode: host` por `ports: ["8000:8000"]` e use `host.docker.internal` nas URLs.
 
 Só a imagem, sem compose:
 
