@@ -128,4 +128,3 @@ pergunta -> BM25 (top-k) -> scrub (remove instruções injetadas) -> Answerer ->
 ## Licença
 
 MIT
-# rag-juridico-local
