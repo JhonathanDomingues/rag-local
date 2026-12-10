@@ -8,6 +8,10 @@ Uso (com a API no ar em outro terminal: `uvicorn app.main:app`):
 Saídas:
     docs/swagger.png    Swagger UI com POST /ask executado e a resposta visível
     docs/injection.png  resposta real a uma pergunta que recupera o documento adversarial
+    docs/interface.png  interface web com duas perguntas respondidas e o painel de fontes
+
+Para a captura da interface ficar parecida com o uso real, rode a API com um LLM
+(ex.: LLM_BACKEND=unsloth); com o backend extrativo a resposta é o próprio trecho.
 """
 from __future__ import annotations
 
@@ -71,6 +75,27 @@ def swagger_png(page, base_url: str) -> None:
     )
 
 
+PERGUNTAS_INTERFACE = [
+    "Quando ocorre a reunião de compliance?",
+    "Qual o prazo de retenção dos logs de acesso?",
+]
+
+
+def interface_png(page, base_url: str) -> None:
+    page.goto(base_url)
+    page.wait_for_selector(".doc")
+    for i, pergunta in enumerate(PERGUNTAS_INTERFACE, 1):
+        page.fill("#question", pergunta)
+        page.press("#question", "Enter")
+        page.wait_for_function(
+            f"document.querySelectorAll('.turn .a[data-turn], .turn .a.error').length >= {i}", timeout=180_000
+        )
+    # Seleciona a resposta com trecho sanitizado para o painel de fontes mostrar o aviso.
+    page.locator(".a[data-turn]").first.click()
+    page.wait_for_timeout(300)
+    page.screenshot(path=str(DOCS / "interface.png"))
+
+
 def injection_png(page, status: int, resposta: dict) -> None:
     original = ADVERSARIAL.read_text(encoding="utf-8").split("\n\n", 1)[1].strip()
     original_html = TRECHO_INJETADO.sub(lambda m: f"<mark>{m.group()}</mark>", html.escape(original))
@@ -123,8 +148,10 @@ def main() -> None:
         page = browser.new_page(viewport={"width": 1280, "height": 900}, device_scale_factor=2)
         swagger_png(page, args.base_url)
         injection_png(page, status, resposta)
+        ui = browser.new_page(viewport={"width": 1440, "height": 860}, device_scale_factor=2, color_scheme="light")
+        interface_png(ui, args.base_url)
         browser.close()
-    print("ok:", DOCS / "swagger.png", DOCS / "injection.png")
+    print("ok:", DOCS / "swagger.png", DOCS / "injection.png", DOCS / "interface.png")
 
 
 if __name__ == "__main__":

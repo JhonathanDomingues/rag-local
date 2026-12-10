@@ -17,6 +17,7 @@ services:
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "${API_PORT:-8000}"]
     environment:
       LLM_BACKEND: ${LLM_BACKEND:-extractive}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
       LLM_TIMEOUT: ${LLM_TIMEOUT:-120}
       LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.1}
       # LM Studio roda como app desktop no host.
@@ -34,9 +35,15 @@ services:
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      # Documentos enviados pela interface sobrevivem a recriações do container.
+      - uploads:/srv/data/uploads
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:${API_PORT:-8000}/health')"]
       interval: 15s
       timeout: 5s
       retries: 3
     restart: unless-stopped
+
+volumes:
+  uploads:

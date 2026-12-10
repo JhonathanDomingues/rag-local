@@ -38,6 +38,20 @@ curl -s localhost:8000/ask -H 'content-type: application/json' \
   -d '{"question": "Qual o prazo de retenção dos logs de acesso?"}'
 ```
 
+### Interface web
+
+Abra `http://localhost:8000` para conversar com os documentos:
+
+![Interface web com três colunas: à esquerda a lista de documentos (exemplos e enviados) e o botão Adicionar documento; no centro o chat com duas perguntas respondidas pelo Unsloth, com citações numeradas; à direita o painel Fontes da resposta, com os trechos usados, os termos da pergunta destacados e o aviso de que uma instrução suspeita foi removida do trecho da ata adversarial](docs/interface.png)
+
+- **Documentos** (esquerda): adicione `.pdf`, `.md` ou `.txt` (até `MAX_UPLOAD_MB`, padrão 10 MB) pelo botão, pelo clipe ou arrastando para a janela; são indexados na hora, junto com os exemplos de `data/docs`. Documentos enviados podem ser removidos; os exemplos são somente leitura. Os documentos citados na resposta selecionada ficam destacados.
+- **Chat** (centro): Enter envia, Shift+Enter quebra linha. Cada resposta mostra as citações `[n]`, o backend, o tempo e quantos trechos foram sanitizados.
+- **Fontes** (direita): ao clicar numa resposta ou numa citação, mostra os trechos usados com os termos da pergunta destacados, a relevância (BM25) e o aviso quando uma instrução suspeita foi removida. Em telas estreitas, as fontes aparecem dentro da própria resposta.
+
+Os documentos enviados são salvos como texto em `data/uploads` (`UPLOAD_DIR`); no Docker Compose, no volume `uploads`. PDFs escaneados (só imagem) não têm texto extraível e são recusados. Os mesmos recursos estão na API: `GET /documents`, `POST /documents` (multipart, campo `file`) e `DELETE /documents/{nome}`.
+
+Documentos enviados passam pela mesma sanitização anti-injection dos exemplos.
+
 A mesma chamada pelo Swagger em `localhost:8000/docs`, com a resposta e as fontes:
 
 ![Swagger UI do endpoint POST /ask executado com a pergunta sobre o prazo de retenção dos logs de acesso; a resposta 200 traz o trecho "mantidos por 6 meses" e três fontes com doc, chunk, score e sanitized](docs/swagger.png)
@@ -88,7 +102,7 @@ Só a imagem, sem compose:
 docker build -t rag-juridico-local . && docker run -p 8000:8000 rag-juridico-local
 ```
 
-As imagens desta página são geradas a partir da API rodando: com o servidor no ar, execute `python scripts/gerar_imagens.py` (requer `pip install playwright && playwright install chromium`).
+As imagens desta página são geradas a partir da API rodando (para `docs/interface.png`, de preferência com um LLM configurado): com o servidor no ar, execute `python scripts/gerar_imagens.py` (requer `pip install playwright && playwright install chromium`).
 
 ## Arquitetura
 
@@ -102,6 +116,8 @@ pergunta -> BM25 (top-k) -> scrub (remove instruções injetadas) -> Answerer ->
 | `app/retriever.py` | Tokenização PT-BR e ranking BM25 |
 | `app/security.py` | Detecção e remoção de prompt injection |
 | `app/llm.py` | Backends de resposta (extrativo, Ollama e OpenAI-compatível: LM Studio, Unsloth) |
+| `app/documents.py` | Documentos de exemplo e enviados, extração de texto (PDF/MD/TXT) |
+| `app/static/index.html` | Interface web |
 | `app/main.py` | API HTTP |
 
 ## Limitações e próximos passos

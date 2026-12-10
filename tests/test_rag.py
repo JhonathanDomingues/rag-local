@@ -110,3 +110,55 @@ def test_get_answerer_por_variavel_de_ambiente(monkeypatch):
     monkeypatch.setenv("LLM_BACKEND", "inexistente")
     with pytest.raises(ValueError):
         get_answerer()
+
+
+def _client_com_uploads(tmp_path, monkeypatch):
+    import app.main as main
+
+    monkeypatch.setattr(main, "UPLOAD_DIR", tmp_path / "uploads")
+    return TestClient(main.app)
+
+
+def test_upload_indexa_documento_e_permite_perguntar(tmp_path, monkeypatch):
+    texto = "Cláusula de confidencialidade.\n\nO prazo de vigência do acordo de sigilo é de cinco anos."
+    with _client_com_uploads(tmp_path, monkeypatch) as client:
+        r = client.post("/documents", files={"file": ("Acordo de Sigilo.md", texto.encode(), "text/markdown")})
+        assert r.status_code == 201 and r.json()["name"] == "acordo_de_sigilo"
+
+        docs = {d["name"]: d["source"] for d in client.get("/documents").json()}
+        assert docs["acordo_de_sigilo"] == "enviado" and docs["politica_retencao"] == "exemplo"
+
+        r = client.post("/ask", json={"question": "Qual a vigência do acordo de sigilo?"})
+        assert r.json()["sources"][0]["doc"] == "acordo_de_sigilo"
+        assert "cinco anos" in r.json()["answer"]
+
+        assert client.post("/documents", files={"file": ("acordo_de_sigilo.txt", b"x", "text/plain")}).status_code == 400
+        assert client.delete("/documents/acordo_de_sigilo").status_code == 204
+        assert "acordo_de_sigilo" not in {d["name"] for d in client.get("/documents").json()}
+
+
+def test_upload_rejeita_formato_e_nao_remove_exemplo(tmp_path, monkeypatch):
+    with _client_com_uploads(tmp_path, monkeypatch) as client:
+        assert client.post("/documents", files={"file": ("planilha.xlsx", b"x", "application/octet-stream")}).status_code == 400
+        assert client.delete("/documents/politica_lgpd").status_code == 403
+        assert client.delete("/documents/inexistente").status_code == 404
+        assert client.get("/").status_code == 200
+
+
+def test_extrai_texto_de_pdf():
+    import io
+
+    from pypdf import PdfWriter
+
+    from app.documents import DocumentError, extract_text
+
+    buf = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.write(buf)
+    # PDF sem texto (ex.: escaneado) é recusado com mensagem clara.
+    try:
+        extract_text("vazio.pdf", buf.getvalue())
+        raise AssertionError("deveria falhar")
+    except DocumentError as exc:
+        assert "OCR" in str(exc)
